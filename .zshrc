@@ -53,6 +53,8 @@ alias p="python3"
 # nq: networkQuality, with a reminder of the real name (a function, since an
 # alias can't print and then run).
 nq() { echo 'nq is an alias for networkQuality'; networkQuality "$@"; }
+# cor: cordelia, same idea (the reminder on stderr, so a pipe gets cordelia's output only).
+cor() { echo 'cor is an alias for cordelia' >&2; cordelia "$@"; }
 
 # cheat [NAME]: render cheats/NAME.md from the dotfiles repo (glow, config in
 # .config/glow); no NAME lists them. A unique prefix is enough (`cheat t` -> tmux.md).
