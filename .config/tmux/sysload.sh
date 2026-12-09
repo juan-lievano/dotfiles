@@ -21,7 +21,10 @@
 # (run number, pid, CPU seconds, name) to a cache file and keeps the last 60
 # runs; the hour is 60 samples, not 60 wall-clock minutes, so sleep doesn't
 # count. A fresh process is measured from its first sample, so a hot one
-# shows up as soon as it has burned 15 minutes, not after an hour.
+# shows up as soon as it has burned 15 minutes, not after an hour. Only a
+# process still at it is named: one that used under a CPU-minute over the
+# last 5 samples is passed over, so a burst that has ended drops off within
+# five minutes instead of counting down for the rest of the hour.
 INTERVAL=55
 cache=${XDG_CACHE_HOME:-$HOME/.cache}
 out=$cache/tmux-sysload-out      # line 1: when it was measured (epoch); line 2: the text
@@ -63,7 +66,7 @@ cpu=$(top -l 2 -n 0 -s 1 | awk '/CPU usage/ {v = 100 - $7} END {printf "%d%%", v
 # by field, so junk cannot survive a run.
 # cputime on macOS is MM:SS.ss (minutes keep counting past 60); keyed on
 # pid+name so a reused pid doesn't inherit the old process's total.
-hot=$(ps -U "$USER" -o pid=,cputime=,comm= | awk -v hist="$hist" -v new="$new" -v limit=15 '
+hot=$(ps -U "$USER" -o pid=,cputime=,comm= | awk -v hist="$hist" -v new="$new" -v limit=15 -v busy=60 '
   BEGIN {
     while ((getline line < hist) > 0) {
       if (length(line) > 200 || split(line, f, " ") != 4 || f[1] !~ /^[0-9]+$/) continue
@@ -73,12 +76,15 @@ hot=$(ps -U "$USER" -o pid=,cputime=,comm= | awk -v hist="$hist" -v new="$new" -
     for (i = 1; i <= n; i++) {                       # oldest reading per pid+name inside the window
       split(old[i], f, " "); k = f[2] SUBSEP f[4]
       if (f[1] > run - 60 && (!(k in first) || f[1] < firstrun[k])) { first[k] = f[3]; firstrun[k] = f[1] }
+      if (f[1] >= run - 5 && (!(k in recent) || f[1] < recentrun[k])) { recent[k] = f[3]; recentrun[k] = f[1] }
     }
   }
   {
     sub(/.*\//, "", $3); split($2, t, ":"); now = t[1]*60 + t[2]
     print run, $1, now, $3 > new
-    if (($1, $3) in first) { d = now - first[$1, $3]; if (d > best) { best = d; who = $3 } }
+    if ((($1, $3) in first) && (($1, $3) in recent) && now - recent[$1, $3] > busy) {
+      d = now - first[$1, $3]; if (d > best) { best = d; who = $3 }
+    }
   }
   END {
     for (i = 1; i <= n; i++) { split(old[i], f, " "); if (f[1] > run - 60) print old[i] > new }
